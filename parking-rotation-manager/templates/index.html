@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Parking Rotation Manager - Boston/Cambridge</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🚗 Parking Rotation Manager</h1>
+            <p class="subtitle">Smart parking scheduling for Boston/Cambridge</p>
+        </header>
+
+        <!-- Calendar Connection Status -->
+        <div id="calendar-status" class="card">
+            <div class="status-indicator">
+                <span id="status-icon">⚠️</span>
+                <span id="status-text">Calendar not connected</span>
+            </div>
+            <button id="connect-calendar-btn" class="btn btn-primary">Connect Google Calendar</button>
+        </div>
+
+        <!-- Step 1: Enter Address -->
+        <div class="card">
+            <h2>📍 Step 1: Enter Your Location</h2>
+            <p>Enter your home address or where you typically park near HBS campus area.</p>
+
+            <div class="form-group">
+                <label for="address-input">Address:</label>
+                <input
+                    type="text"
+                    id="address-input"
+                    placeholder="e.g., 117 Western Ave, Boston, MA"
+                    class="input-field"
+                />
+            </div>
+
+            <div class="form-group">
+                <label for="current-street">Current parking location (optional):</label>
+                <input
+                    type="text"
+                    id="current-street"
+                    placeholder="e.g., Brighton Ave (North side)"
+                    class="input-field"
+                />
+            </div>
+
+            <div class="form-group">
+                <label for="days-ahead">Generate schedule for:</label>
+                <select id="days-ahead" class="input-field">
+                    <option value="14">2 weeks (14 days)</option>
+                    <option value="30" selected>1 month (30 days)</option>
+                    <option value="60">2 months (60 days)</option>
+                    <option value="90">3 months (90 days)</option>
+                </select>
+            </div>
+
+            <button id="generate-btn" class="btn btn-primary btn-large">
+                Generate Parking Rotation
+            </button>
+
+            <div id="loading" class="loading" style="display: none;">
+                <div class="spinner"></div>
+                <p>Analyzing parking rules and generating optimal rotation...</p>
+            </div>
+        </div>
+
+        <!-- Step 2: Review Rotation -->
+        <div id="rotation-results" class="card" style="display: none;">
+            <h2>📅 Step 2: Review Your Parking Rotation</h2>
+            <p id="rotation-summary"></p>
+
+            <div id="rotation-timeline" class="timeline"></div>
+
+            <div class="action-buttons">
+                <button id="approve-btn" class="btn btn-success btn-large">
+                    ✓ Approve & Add to Calendar
+                </button>
+                <button id="regenerate-btn" class="btn btn-secondary">
+                    ↻ Regenerate
+                </button>
+            </div>
+        </div>
+
+        <!-- Step 3: Success Message -->
+        <div id="success-message" class="card card-success" style="display: none;">
+            <h2>✅ Success!</h2>
+            <p>Your parking rotation has been added to Google Calendar with reminders.</p>
+            <p>You'll receive notifications when it's time to move your car.</p>
+
+            <div id="calendar-events-list"></div>
+
+            <button id="new-rotation-btn" class="btn btn-primary">
+                Generate New Rotation
+            </button>
+        </div>
+
+        <!-- Error Message -->
+        <div id="error-message" class="card card-error" style="display: none;">
+            <h3>⚠️ Error</h3>
+            <p id="error-text"></p>
+            <button id="dismiss-error-btn" class="btn btn-secondary">Dismiss</button>
+        </div>
+    </div>
+
+    <footer>
+        <p>Parking Rotation Manager for HBS/Allston/Cambridge area</p>
+        <p>Data based on Boston & Cambridge street cleaning schedules</p>
+    </footer>
+
+    <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
