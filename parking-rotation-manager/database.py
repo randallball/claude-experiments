@@ -1,11 +1,18 @@
 import sqlite3
-from datetime import datetime, time
+from datetime import datetime, time, date
 import json
 
 class Database:
     def __init__(self, db_path='parking_rotation.db'):
         self.db_path = db_path
         self.init_db()
+
+    @staticmethod
+    def json_serial(obj):
+        """JSON serializer for objects not serializable by default json code"""
+        if isinstance(obj, (datetime, date)):
+            return obj.isoformat()
+        raise TypeError(f"Type {type(obj)} not serializable")
 
     def get_connection(self):
         conn = sqlite3.connect(self.db_path)
@@ -127,7 +134,7 @@ class Database:
         conn.close()
         return rule_id
 
-    def get_streets_near_location(self, latitude, longitude, radius_miles=0.5):
+    def get_streets_near_location(self, latitude, longitude, radius=0.5):
         """Get streets within a certain radius of a location"""
         conn = self.get_connection()
         cursor = conn.cursor()
@@ -254,7 +261,7 @@ class Database:
         cursor.execute('''
             INSERT INTO parking_rotations (user_id, current_street, rotation_data, status)
             VALUES (?, ?, ?, ?)
-        ''', (user_id, current_street, json.dumps(rotation_data), status))
+        ''', (user_id, current_street, json.dumps(rotation_data, default=self.json_serial), status))
         conn.commit()
         rotation_id = cursor.lastrowid
         conn.close()

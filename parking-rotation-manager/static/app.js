@@ -5,6 +5,10 @@ class ParkingRotationApp {
         this.currentRotation = null;
         this.currentRotationId = null;
         this.userLocation = null;
+        this.map = null;
+        this.markers = [];
+        this.polylines = [];
+        this.currentMapStep = 0;
 
         this.init();
     }
@@ -29,6 +33,10 @@ class ParkingRotationApp {
         document.getElementById('regenerate-btn').addEventListener('click', () => this.regenerateRotation());
         document.getElementById('new-rotation-btn').addEventListener('click', () => this.resetForm());
         document.getElementById('dismiss-error-btn').addEventListener('click', () => this.dismissError());
+
+        // Map navigation buttons
+        document.getElementById('map-prev-btn').addEventListener('click', () => this.previousMapStep());
+        document.getElementById('map-next-btn').addEventListener('click', () => this.nextMapStep());
 
         // Allow Enter key in address field
         document.getElementById('address-input').addEventListener('keypress', (e) => {
@@ -162,7 +170,13 @@ class ParkingRotationApp {
             timelineDiv.appendChild(item);
         });
 
+        // Show results FIRST (so map container is visible)
         resultsDiv.style.display = 'block';
+
+        // THEN initialize map (container is now visible with proper dimensions)
+        this.initializeMap();
+        this.renderRotationOnMap(data.rotation);
+
         resultsDiv.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
@@ -319,6 +333,222 @@ class ParkingRotationApp {
             alert('✓ ' + message);
         } else {
             alert(message);
+        }
+    }
+
+    // ========== MAP METHODS ==========
+
+    initializeMap() {
+        // If map already exists, remove it
+        if (this.map) {
+            this.map.remove();
+        }
+
+        // Create map centered on user's location
+        const center = this.userLocation ?
+            [this.userLocation.latitude, this.userLocation.longitude] :
+            [42.3736, -71.1191]; // Default to HBS area
+
+        this.map = L.map('map').setView(center, 15);
+
+        // Add OpenStreetMap tiles
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+            maxZoom: 19
+        }).addTo(this.map);
+
+        // Reset map step
+        this.currentMapStep = 0;
+    }
+
+    renderRotationOnMap(rotation) {
+        // Clear existing markers and polylines
+        this.markers.forEach(marker => marker.remove());
+        this.polylines.forEach(line => line.remove());
+        this.markers = [];
+        this.polylines = [];
+
+        if (!rotation || rotation.length === 0) return;
+
+        // Render all steps on map
+        rotation.forEach((entry, index) => {
+            if (entry.latitude && entry.longitude) {
+                this.addMarkerForStep(entry, index);
+            }
+        });
+
+        // Update map view for first step
+        this.updateMapView();
+    }
+
+    addMarkerForStep(entry, index) {
+        if (!entry.latitude || !entry.longitude) return;
+
+        // Calculate offset for side of street
+        const offset = this.calculateSideOffset(entry.latitude, entry.longitude, entry.side);
+        const position = [entry.latitude + offset.lat, entry.longitude + offset.lng];
+
+        // Determine marker color based on step
+        let color;
+        if (index === 0) {
+            color = '#28a745'; // Green for current
+        } else if (index === 1) {
+            color = '#ffc107'; // Yellow for next
+        } else {
+            color = '#667eea'; // Purple for future
+        }
+
+        // Create numbered icon
+        const icon = L.divIcon({
+            className: 'custom-marker',
+            html: `<div style="background-color: ${color}; color: white; width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold; border: 2px solid white; box-shadow: 0 2px 5px rgba(0,0,0,0.3);">${index + 1}</div>`,
+            iconSize: [30, 30],
+            iconAnchor: [15, 15]
+        });
+
+        // Create marker
+        const marker = L.marker(position, { icon: icon }).addTo(this.map);
+
+        // Create popup content
+        const parkUntil = new Date(entry.park_until);
+        const date = new Date(entry.date);
+        const popupContent = `
+            <div class="popup-title">${entry.street_name}</div>
+            <div class="popup-detail"><strong>Side:</strong> ${entry.side || 'Either'}</div>
+            <div class="popup-detail"><strong>Start:</strong> ${date.toLocaleDateString()}</div>
+            <div class="popup-detail"><strong>Park until:</strong> ${parkUntil.toLocaleString('en-US', {
+                month: 'short',
+                day: 'numeric',
+                hour: 'numeric',
+                minute: '2-digit',
+                hour12: true
+            })}</div>
+            ${entry.reason ? `<div class="popup-detail"><strong>Reason:</strong> ${entry.reason}</div>` : ''}
+        `;
+
+        marker.bindPopup(popupContent);
+
+        // Store marker
+        this.markers.push(marker);
+
+        // Draw line to next location if not last
+        if (index < this.currentRotation.length - 1) {
+            const nextEntry = this.currentRotation[index + 1];
+            if (nextEntry.latitude && nextEntry.longitude) {
+                const nextOffset = this.calculateSideOffset(nextEntry.latitude, nextEntry.longitude, nextEntry.side);
+                const nextPosition = [nextEntry.latitude + nextOffset.lat, nextEntry.longitude + nextOffset.lng];
+
+                const polyline = L.polyline([position, nextPosition], {
+                    color: index === 0 ? '#ffc107' : '#cccccc',
+                    weight: index === 0 ? 4 : 2,
+                    opacity: index === 0 ? 0.8 : 0.4,
+                    dashArray: '10, 5'
+                }).addTo(this.map);
+
+                this.polylines.push(polyline);
+            }
+        }
+    }
+
+    calculateSideOffset(lat, lng, side) {
+        // Calculate a small offset based on side of street
+        // This is approximate - in a production app, you'd use actual street geometry
+        const offsetAmount = 0.0001; // About 11 meters
+
+        const offsets = {
+            'North': { lat: offsetAmount, lng: 0 },
+            'South': { lat: -offsetAmount, lng: 0 },
+            'East': { lat: 0, lng: offsetAmount },
+            'West': { lat: 0, lng: -offsetAmount },
+            'Northeast': { lat: offsetAmount / 2, lng: offsetAmount / 2 },
+            'Northwest': { lat: offsetAmount / 2, lng: -offsetAmount / 2 },
+            'Southeast': { lat: -offsetAmount / 2, lng: offsetAmount / 2 },
+            'Southwest': { lat: -offsetAmount / 2, lng: -offsetAmount / 2 }
+        };
+
+        return offsets[side] || { lat: 0, lng: 0 };
+    }
+
+    updateMapView() {
+        if (!this.currentRotation || this.currentRotation.length === 0) return;
+
+        const currentEntry = this.currentRotation[this.currentMapStep];
+
+        // Update step info
+        document.getElementById('map-step-info').textContent =
+            `Step ${this.currentMapStep + 1} of ${this.currentRotation.length}`;
+
+        // Update current step details
+        const date = new Date(currentEntry.date);
+        const parkUntil = new Date(currentEntry.park_until);
+
+        document.getElementById('current-step-title').textContent =
+            `${currentEntry.street_name} ${currentEntry.side ? `(${currentEntry.side} side)` : ''}`;
+
+        document.getElementById('current-step-details').innerHTML = `
+            <strong>Date:</strong> ${date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}<br>
+            <strong>Park until:</strong> ${parkUntil.toLocaleString('en-US', {
+                weekday: 'short',
+                month: 'short',
+                day: 'numeric',
+                hour: 'numeric',
+                minute: '2-digit',
+                hour12: true
+            })}<br>
+            ${currentEntry.reason ? `<strong>Reason:</strong> ${currentEntry.reason}<br>` : ''}
+            <strong>Instructions:</strong> ${currentEntry.instructions}
+        `;
+
+        // Update button states
+        document.getElementById('map-prev-btn').disabled = this.currentMapStep === 0;
+        document.getElementById('map-next-btn').disabled = this.currentMapStep === this.currentRotation.length - 1;
+
+        // Center map on current location
+        if (currentEntry.latitude && currentEntry.longitude) {
+            const offset = this.calculateSideOffset(currentEntry.latitude, currentEntry.longitude, currentEntry.side);
+            this.map.setView([currentEntry.latitude + offset.lat, currentEntry.longitude + offset.lng], 16);
+
+            // Open popup for current marker
+            if (this.markers[this.currentMapStep]) {
+                this.markers[this.currentMapStep].openPopup();
+            }
+        }
+
+        // Update polyline styles to highlight current step
+        this.updatePolylineStyles();
+    }
+
+    updatePolylineStyles() {
+        // Reset all polylines to default style
+        this.polylines.forEach((line, index) => {
+            line.setStyle({
+                color: '#cccccc',
+                weight: 2,
+                opacity: 0.4
+            });
+        });
+
+        // Highlight the line from current step to next
+        if (this.currentMapStep < this.polylines.length) {
+            this.polylines[this.currentMapStep].setStyle({
+                color: '#ffc107',
+                weight: 4,
+                opacity: 0.8
+            });
+        }
+    }
+
+    previousMapStep() {
+        if (this.currentMapStep > 0) {
+            this.currentMapStep--;
+            this.updateMapView();
+        }
+    }
+
+    nextMapStep() {
+        if (this.currentMapStep < this.currentRotation.length - 1) {
+            this.currentMapStep++;
+            this.updateMapView();
         }
     }
 }

@@ -47,7 +47,7 @@ class ParkingRotationEngine:
         current_street = None
         current_street_id = None
         days_at_current = 0
-        max_days_same_spot = self.preferences.get('max_days_same_spot', 3)
+        max_days_same_spot = self.preferences.get('max_days_same_spot', 14)
 
         while current_date < end_date:
             # Check if we need to move due to restriction
@@ -158,7 +158,7 @@ class ParkingRotationEngine:
             days_available = 0
             check_date = current_date
 
-            while check_date < end_date and days_available < 7:  # Look up to 7 days ahead
+            while check_date < end_date and days_available < 14:  # Look up to 14 days ahead (2 weeks)
                 if check_date not in street_restrictions.get(street['id'], {}):
                     days_available += 1
                     check_date += timedelta(days=1)
@@ -174,7 +174,7 @@ class ParkingRotationEngine:
     def _calculate_park_until(self, street_id, start_date, street_restrictions):
         """Calculate when you need to move from a parking spot"""
         check_date = start_date + timedelta(days=1)
-        max_check = start_date + timedelta(days=7)
+        max_check = start_date + timedelta(days=14)  # Look ahead 2 weeks
 
         while check_date < max_check:
             restrictions = street_restrictions.get(street_id, {}).get(check_date, [])
@@ -193,7 +193,7 @@ class ParkingRotationEngine:
 
             check_date += timedelta(days=1)
 
-        # No restriction found in next 7 days
+        # No restriction found in next 14 days (2 weeks)
         return check_date
 
     def _generate_instructions(self, from_street, to_street, park_until, reason):

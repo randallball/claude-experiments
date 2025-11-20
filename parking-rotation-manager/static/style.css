@@ -339,3 +339,148 @@ footer p {
     border-radius: 8px;
     border-left: 4px solid #667eea;
 }
+
+/* Map Section */
+.map-section {
+    margin-top: 30px;
+    margin-bottom: 40px;
+}
+
+.map-container {
+    width: 100%;
+    height: 500px;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    margin: 20px 0;
+}
+
+.map-controls {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 15px;
+    margin-bottom: 20px;
+    padding: 15px;
+    background: #f8f9fa;
+    border-radius: 8px;
+}
+
+.btn-small {
+    padding: 8px 16px;
+    font-size: 0.9rem;
+}
+
+.step-info {
+    font-weight: 600;
+    color: #667eea;
+    font-size: 1.1rem;
+}
+
+.current-step-info {
+    background: linear-gradient(135deg, #667eea15 0%, #764ba215 100%);
+    padding: 20px;
+    border-radius: 8px;
+    margin-bottom: 20px;
+    border-left: 4px solid #667eea;
+}
+
+.current-step-info h4 {
+    color: #667eea;
+    font-size: 1.3rem;
+    margin-bottom: 10px;
+}
+
+.current-step-info p {
+    color: #555;
+    margin-bottom: 5px;
+    line-height: 1.6;
+}
+
+.map-legend {
+    display: flex;
+    justify-content: center;
+    gap: 30px;
+    margin-top: 15px;
+    padding: 15px;
+    background: #f8f9fa;
+    border-radius: 8px;
+}
+
+.legend-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.9rem;
+    color: #555;
+}
+
+.legend-marker {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    display: inline-block;
+    border: 2px solid rgba(255, 255, 255, 0.8);
+}
+
+.legend-current {
+    background: #28a745;
+}
+
+.legend-next {
+    background: #ffc107;
+}
+
+.legend-future {
+    background: #667eea;
+}
+
+/* Leaflet Popup Customization */
+.leaflet-popup-content-wrapper {
+    border-radius: 8px;
+    padding: 5px;
+}
+
+.leaflet-popup-content {
+    margin: 15px;
+    min-width: 200px;
+}
+
+.popup-title {
+    font-weight: 700;
+    color: #667eea;
+    font-size: 1.1rem;
+    margin-bottom: 8px;
+}
+
+.popup-detail {
+    margin: 5px 0;
+    color: #555;
+    font-size: 0.9rem;
+}
+
+.popup-detail strong {
+    color: #333;
+}
+
+/* Responsive Map */
+@media (max-width: 768px) {
+    .map-container {
+        height: 400px;
+    }
+
+    .map-controls {
+        flex-direction: column;
+        gap: 10px;
+    }
+
+    .map-legend {
+        flex-direction: column;
+        gap: 10px;
+        align-items: flex-start;
+    }
+
+    .btn-small {
+        width: 100%;
+    }
+}

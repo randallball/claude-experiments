@@ -1,6 +1,6 @@
 from flask import Flask, request, jsonify, session, redirect, url_for, render_template, send_from_directory
 from flask_cors import CORS
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, date
 import json
 import os
 from geopy.geocoders import Nominatim
@@ -52,10 +52,24 @@ def geocode_address():
         return jsonify({'error': 'Address is required'}), 400
 
     try:
-        # Add Boston/Cambridge context to improve accuracy
-        full_address = f"{address}, Boston, MA" if 'Boston' not in address and 'Cambridge' not in address else address
+        # Try different address variations for better results
+        address_variations = [
+            address,  # Original address
+            f"{address}, Boston, MA" if 'Boston' not in address and 'Cambridge' not in address else address,
+            address.replace(', MA,', ', MA'),  # Fix common formatting issues
+        ]
 
-        location = geolocator.geocode(full_address)
+        location = None
+        for addr_variant in address_variations:
+            try:
+                print(f"Trying to geocode: {addr_variant}")
+                location = geolocator.geocode(addr_variant, timeout=10)
+                if location:
+                    print(f"Successfully geocoded to: {location.address}")
+                    break
+            except Exception as e:
+                print(f"Geocoding attempt failed for '{addr_variant}': {str(e)}")
+                continue
 
         if location:
             return jsonify({
@@ -64,10 +78,12 @@ def geocode_address():
                 'longitude': location.longitude
             })
         else:
-            return jsonify({'error': 'Address not found'}), 404
+            print(f"Could not geocode any variation of: {address}")
+            return jsonify({'error': 'Address not found. Please try a more specific address (e.g., "123 Main St, Boston, MA")'}), 404
 
     except Exception as e:
-        return jsonify({'error': str(e)}), 500
+        print(f"Geocoding error: {str(e)}")
+        return jsonify({'error': f'Geocoding service error: {str(e)}'}), 500
 
 
 @app.route('/api/streets/nearby', methods=['POST'])
@@ -149,7 +165,7 @@ def generate_rotation():
             streets_data=streets_with_rules,
             recurring_events=recurring_events,
             preferences={
-                'max_days_same_spot': 3,
+                'max_days_same_spot': 14,  # 2 weeks
                 'home_latitude': latitude,
                 'home_longitude': longitude
             }
@@ -165,9 +181,27 @@ def generate_rotation():
             status='pending'
         )
 
+        # Convert dates to strings for JSON serialization
+        def serialize_dates(obj):
+            if isinstance(obj, (datetime, date)):
+                return obj.isoformat()
+            return obj
+
+        # Recursively process rotation data
+        def process_rotation(data):
+            if isinstance(data, dict):
+                return {k: process_rotation(v) for k, v in data.items()}
+            elif isinstance(data, list):
+                return [process_rotation(item) for item in data]
+            elif isinstance(data, (datetime, date)):
+                return data.isoformat()
+            return data
+
+        serialized_rotation = process_rotation(rotation)
+
         return jsonify({
             'rotation_id': rotation_id,
-            'rotation': rotation,
+            'rotation': serialized_rotation,
             'streets_analyzed': len(streets_with_rules)
         })
 
@@ -222,10 +256,20 @@ def approve_rotation(rotation_id):
         # Update rotation status
         db.update_rotation_status(rotation_id, 'approved', synced_to_calendar=1)
 
+        # Serialize dates in events
+        def process_events(data):
+            if isinstance(data, dict):
+                return {k: process_events(v) for k, v in data.items()}
+            elif isinstance(data, list):
+                return [process_events(item) for item in data]
+            elif isinstance(data, (datetime, date)):
+                return data.isoformat()
+            return data
+
         return jsonify({
             'success': True,
             'events_created': len(created_events),
-            'events': created_events
+            'events': process_events(created_events)
         })
 
     except Exception as e:
