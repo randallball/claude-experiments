@@ -5,6 +5,7 @@ from googleapiclient.discovery import build
 from datetime import datetime, timedelta
 import json
 import os
+from zoneinfo import ZoneInfo
 
 class GoogleCalendarSync:
     """
@@ -94,20 +95,37 @@ class GoogleCalendarSync:
         Returns:
             List of created event IDs
         """
+        print(f"Getting calendar service...")
+        print(f"Calendar ID: {calendar_id}")
         service, updated_creds = self.get_service(credentials_dict)
 
         created_events = []
 
-        for i, entry in enumerate(rotation_data):
-            # Create an event for each parking move
-            event = self._build_calendar_event(entry, i, rotation_data)
+        print(f"Creating events for {len(rotation_data)} parking moves...")
 
+        for i, entry in enumerate(rotation_data):
             try:
+                # Create an event for each parking move
+                street_name = entry.get('street_name', 'Unknown')
+                print(f"Building event {i+1}/{len(rotation_data)} for {street_name}")
+                event = self._build_calendar_event(entry, i, rotation_data)
+
+                # Debug calendar ID
+                print(f"Calendar ID type: {type(calendar_id)}")
+                print(f"Calendar ID value: {repr(calendar_id)}")
+                print(f"Calendar ID is None: {calendar_id is None}")
+                print(f"Event keys: {list(event.keys())}")
+
+                # Use explicit calendar ID
+                cal_id = str(calendar_id) if calendar_id else 'primary'
+                print(f"Using calendar_id: '{cal_id}'")
+
                 created_event = service.events().insert(
-                    calendarId=calendar_id,
+                    calendarId=cal_id,
                     body=event
                 ).execute()
 
+                print(f"[OK] Event created: {created_event['id']}")
                 created_events.append({
                     'rotation_entry': entry,
                     'event_id': created_event['id'],
@@ -115,98 +133,168 @@ class GoogleCalendarSync:
                 })
 
             except Exception as e:
-                print(f"Error creating event: {e}")
+                print(f"[ERROR] Failed to create event for {entry.get('street_name', 'Unknown')}: {e}")
+                import traceback
+                traceback.print_exc()
                 continue
+
+        print(f"Finished: Created {len(created_events)} events successfully")
 
         return created_events, updated_creds
 
     def _build_calendar_event(self, entry, index, all_entries):
         """
         Build a Google Calendar event from a rotation entry
-        """
-        # Parse dates
-        park_date = datetime.fromisoformat(entry['date'])
-        park_until = datetime.fromisoformat(entry['park_until']) if isinstance(entry['park_until'], str) else entry['park_until']
 
-        # Event title
-        title = f"🚗 Move Car: {entry['street_name']}"
+        The entry describes where you're parking NOW and when you need to LEAVE.
+        The calendar event should remind you to LEAVE this spot and move to the NEXT spot.
+        """
+        # Parse dates and ensure they're timezone-aware
+        park_date_str = entry['date']
+        park_until_str = entry['park_until'] if isinstance(entry['park_until'], str) else entry['park_until'].isoformat()
+
+        # Parse park_date (might be just a date string like "2025-12-03")
+        if 'T' in park_date_str:
+            park_date = datetime.fromisoformat(park_date_str)
+        else:
+            # Just a date, convert to datetime at midnight Eastern
+            park_date = datetime.fromisoformat(park_date_str + 'T00:00:00').replace(tzinfo=ZoneInfo('America/New_York'))
+
+        # Ensure park_date is timezone-aware
+        if park_date.tzinfo is None:
+            park_date = park_date.replace(tzinfo=ZoneInfo('America/New_York'))
+
+        # Parse park_until
+        if isinstance(park_until_str, str):
+            park_until = datetime.fromisoformat(park_until_str)
+        else:
+            park_until = park_until_str
+
+        # Ensure park_until is timezone-aware
+        if park_until.tzinfo is None:
+            park_until = park_until.replace(tzinfo=ZoneInfo('America/New_York'))
+        else:
+            # If it has a timezone, convert to America/New_York to ensure consistency
+            park_until = park_until.astimezone(ZoneInfo('America/New_York'))
+
+        print(f"\n=== DEBUG: Building event {index + 1} for {entry['street_name']} ===")
+        print(f"  Entry data: {entry}")
+        print(f"  park_date (when parked): {park_date}")
+        print(f"  park_until (when to move): {park_until}")
+        print(f"  park_until ISO with TZ: {park_until.isoformat()}")
+        print(f"  park_until date only: {park_until.date()}")
+        print(f"  park_until time: {park_until.time()}")
+
+        # Event title - show where you need to move TO (next location)
+        if index + 1 < len(all_entries):
+            next_entry = all_entries[index + 1]
+            title = f"Move Car to {next_entry['street_name']}"
+        else:
+            title = f"Move Car from {entry['street_name']}"
 
         # Event description with clear instructions
         description = self._build_event_description(entry, index, all_entries)
 
         # Event time - set reminder for when you need to move
-        # Create an all-day event starting on park date
-        event = {
-            'summary': title,
-            'description': description,
-            'start': {
-                'date': park_date.strftime('%Y-%m-%d'),
-                'timeZone': 'America/New_York',
-            },
-            'end': {
-                'date': park_date.strftime('%Y-%m-%d'),
-                'timeZone': 'America/New_York',
-            },
-            'reminders': {
-                'useDefault': False,
-                'overrides': [
-                    {'method': 'popup', 'minutes': 120},  # 2 hours before move time
-                    {'method': 'popup', 'minutes': 24 * 60},  # 24 hours before
-                ],
-            },
-            'colorId': '11',  # Red color for parking events
-        }
-
-        # If we have a specific move time, create a timed event instead
+        # Use park_until date for the event (when you need to move)
         if isinstance(park_until, datetime):
-            # Create event for the move time
+            # Create a timed event for the move time
             move_event_start = park_until - timedelta(hours=1)  # 1 hour before deadline
 
-            event['start'] = {
-                'dateTime': move_event_start.isoformat(),
-                'timeZone': 'America/New_York',
+            print(f"  move_event_start: {move_event_start}")
+            print(f"  move_event_start ISO: {move_event_start.isoformat()}")
+            print(f"  Event will appear on calendar date: {move_event_start.date()}")
+
+            event = {
+                'summary': title,
+                'description': description,
+                'start': {
+                    'dateTime': move_event_start.isoformat(),
+                    'timeZone': 'America/New_York'  # Explicitly specify timezone
+                },
+                'end': {
+                    'dateTime': park_until.isoformat(),
+                    'timeZone': 'America/New_York'  # Explicitly specify timezone
+                },
+                'reminders': {
+                    'useDefault': False,
+                    'overrides': [
+                        {'method': 'popup', 'minutes': 120},  # 2 hours before move time
+                        {'method': 'popup', 'minutes': 24 * 60},  # 24 hours before
+                    ],
+                },
+                'colorId': '11',  # Red color for parking events
             }
-            event['end'] = {
-                'dateTime': park_until.isoformat(),
-                'timeZone': 'America/New_York',
+            print(f"  Final event summary: {event['summary']}")
+            print(f"  Final event start: {event['start']}")
+            print(f"=== END DEBUG ===\n")
+        else:
+            # Fall back to all-day event on park_until date if we can't parse it
+            event = {
+                'summary': title,
+                'description': description,
+                'start': {
+                    'date': park_until if isinstance(park_until, str) else park_date.strftime('%Y-%m-%d'),
+                    'timeZone': 'America/New_York',
+                },
+                'end': {
+                    'date': park_until if isinstance(park_until, str) else park_date.strftime('%Y-%m-%d'),
+                    'timeZone': 'America/New_York',
+                },
+                'reminders': {
+                    'useDefault': False,
+                    'overrides': [
+                        {'method': 'popup', 'minutes': 120},
+                        {'method': 'popup', 'minutes': 24 * 60},
+                    ],
+                },
+                'colorId': '11',  # Red color for parking events
             }
 
         return event
 
     def _build_event_description(self, entry, index, all_entries):
-        """Build detailed event description"""
+        """Build detailed event description
+
+        The entry describes where you're currently parked and when you need to leave.
+        The event description should tell you where to move FROM and where to move TO.
+        """
         lines = []
 
         lines.append("🚗 PARKING ROTATION REMINDER")
         lines.append("")
-        lines.append(f"📍 Current Location: {entry.get('move_from', 'Unknown')}")
-        lines.append(f"📍 Move To: {entry['street_name']}")
-
+        lines.append(f"📍 Current Location: {entry['street_name']}")
         if entry.get('side'):
             lines.append(f"   Side: {entry['side']}")
+
+        # Show where to move TO (next entry)
+        if index + 1 < len(all_entries):
+            next_entry = all_entries[index + 1]
+            lines.append(f"📍 Move To: {next_entry['street_name']}")
+            if next_entry.get('side'):
+                lines.append(f"   Side: {next_entry['side']}")
+
+            # Add map link for the destination
+            if next_entry.get('latitude') and next_entry.get('longitude'):
+                maps_url = f"https://www.google.com/maps/search/?api=1&query={next_entry['latitude']},{next_entry['longitude']}"
+                lines.append(f"   🗺️ Map: {maps_url}")
 
         lines.append("")
         lines.append(f"⏰ Action Required By: {entry['park_until']}")
         lines.append("")
 
+        # Show why you need to move (reason for current spot ending)
         if entry.get('reason'):
             lines.append(f"ℹ️ Reason: {entry['reason']}")
             lines.append("")
 
         lines.append("📝 Instructions:")
-        lines.append(entry['instructions'])
-        lines.append("")
-
-        # Add map links if we have coordinates
-        if entry.get('latitude') and entry.get('longitude'):
-            maps_url = f"https://www.google.com/maps/search/?api=1&query={entry['latitude']},{entry['longitude']}"
-            lines.append(f"🗺️ Map: {maps_url}")
-            lines.append("")
-
-        # Add context about next move
         if index + 1 < len(all_entries):
             next_entry = all_entries[index + 1]
-            lines.append(f"Next Move: {next_entry['street_name']} on {next_entry['date']}")
+            lines.append(f"Move from {entry['street_name']} to {next_entry['street_name']}")
+        else:
+            lines.append(f"Move from {entry['street_name']}")
+        lines.append("")
 
         return "\n".join(lines)
 

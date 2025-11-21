@@ -184,7 +184,7 @@ class ParkingRotationApp {
         const div = document.createElement('div');
         div.className = 'timeline-item';
 
-        const date = new Date(entry.date);
+        const parkingStartDate = new Date(entry.date);
         const parkUntil = new Date(entry.park_until);
 
         let mapLink = '';
@@ -195,7 +195,7 @@ class ParkingRotationApp {
 
         div.innerHTML = `
             <div class="timeline-date">
-                ${date.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+                ${parkingStartDate.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
             </div>
             <div class="timeline-location">
                 🚗 ${entry.street_name} ${entry.side ? `(${entry.side} side)` : ''}
@@ -263,40 +263,26 @@ class ParkingRotationApp {
     }
 
     showSuccess(data) {
-        document.getElementById('rotation-results').style.display = 'none';
-        const successDiv = document.getElementById('success-message');
-        const eventsListDiv = document.getElementById('calendar-events-list');
+        // Update the approve button
+        const approveBtn = document.getElementById('approve-btn');
+        approveBtn.textContent = '✓ Added to Calendar';
+        approveBtn.disabled = true;
+        approveBtn.style.backgroundColor = '#28a745';
 
-        eventsListDiv.innerHTML = `
-            <h3>📅 Calendar Events Created</h3>
-            <p><strong>${data.events_created}</strong> events have been added to your Google Calendar.</p>
-            <p>You'll receive reminder notifications before each parking move.</p>
+        // Create success banner and insert it after the action buttons container
+        const successBanner = document.createElement('div');
+        successBanner.style.cssText = 'background-color: #d4edda; border: 1px solid #c3e6cb; border-radius: 8px; padding: 16px; margin-top: 16px;';
+        successBanner.innerHTML = `
+            <h3 style="color: #155724; margin: 0 0 8px 0;">✓ Success!</h3>
+            <p style="color: #155724; margin: 0;">
+                <strong>${data.events_created}</strong> events have been added to your Google Calendar.
+                You'll receive reminder notifications before each parking move.
+            </p>
         `;
 
-        if (data.events && data.events.length > 0) {
-            const eventsList = document.createElement('div');
-            data.events.slice(0, 3).forEach(event => {
-                const eventDiv = document.createElement('div');
-                eventDiv.className = 'event-item';
-                eventDiv.innerHTML = `
-                    <strong>${event.rotation_entry.street_name}</strong><br>
-                    ${new Date(event.rotation_entry.date).toLocaleDateString()}<br>
-                    ${event.event_link ? `<a href="${event.event_link}" target="_blank">View in Calendar</a>` : ''}
-                `;
-                eventsList.appendChild(eventDiv);
-            });
-            eventsListDiv.appendChild(eventsList);
-
-            if (data.events.length > 3) {
-                const moreText = document.createElement('p');
-                moreText.textContent = `... and ${data.events.length - 3} more events`;
-                moreText.style.fontStyle = 'italic';
-                eventsListDiv.appendChild(moreText);
-            }
-        }
-
-        successDiv.style.display = 'block';
-        successDiv.scrollIntoView({ behavior: 'smooth' });
+        // Insert the success banner after the action-buttons div (parent of approve button)
+        const actionButtonsDiv = approveBtn.parentNode;
+        actionButtonsDiv.parentNode.insertBefore(successBanner, actionButtonsDiv.nextSibling);
     }
 
     regenerateRotation() {

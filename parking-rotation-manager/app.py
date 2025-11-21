@@ -5,6 +5,7 @@ import json
 import os
 from geopy.geocoders import Nominatim
 from geopy.distance import geodesic
+from zoneinfo import ZoneInfo
 
 from config import Config
 from database import Database
@@ -171,7 +172,17 @@ def generate_rotation():
             }
         )
 
-        rotation = engine.generate_rotation(datetime.now(), days=days)
+        # Use timezone-aware current time for rotation generation
+        start_time = datetime.now(ZoneInfo('America/New_York'))
+        rotation = engine.generate_rotation(start_time, days=days)
+
+        # Debug: Print rotation data
+        print(f"\n=== GENERATED ROTATION ({len(rotation)} entries) ===")
+        for i, entry in enumerate(rotation):
+            print(f"Entry {i+1}: {entry['street_name']}")
+            print(f"  date: {entry['date']}")
+            print(f"  park_until: {entry['park_until']}")
+        print("=== END ROTATION ===\n")
 
         # Save rotation to database
         rotation_id = db.save_rotation(
@@ -228,24 +239,37 @@ def get_rotation(rotation_id):
 def approve_rotation(rotation_id):
     """Approve a rotation and sync to calendar"""
     try:
+        print(f"\n{'='*60}")
+        print(f"APPROVE ROTATION CALLED - ID: {rotation_id}")
+        print(f"{'='*60}\n")
+
         rotation = db.get_rotation(rotation_id)
         if not rotation:
+            print("[ERROR] Rotation not found")
             return jsonify({'error': 'Rotation not found'}), 404
+
+        print(f"[OK] Found rotation with {len(rotation['rotation_data'])} entries")
 
         # Check if user has Google Calendar connected
         prefs = db.get_user_preferences('default')
         if not prefs or not prefs.get('google_credentials'):
+            print("[ERROR] No Google Calendar credentials")
             return jsonify({'error': 'Google Calendar not connected. Please connect your calendar first.'}), 400
+
+        print("[OK] Google Calendar credentials found")
 
         # Parse credentials
         credentials = json.loads(prefs['google_credentials'])
 
+        print(f"[INFO] Creating calendar events...")
         # Create calendar events
         created_events, updated_creds = calendar_sync.create_parking_events(
             rotation_data=rotation['rotation_data'],
             credentials_dict=credentials,
             calendar_id=prefs.get('calendar_id', 'primary')
         )
+
+        print(f"[RESULT] Created {len(created_events)} events")
 
         # Update stored credentials if refreshed
         db.save_user_preferences(
