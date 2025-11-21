@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, time as dt_time
 from typing import List, Dict, Optional
 import calendar
+from zoneinfo import ZoneInfo
 
 class ParkingRotationEngine:
     """
@@ -183,18 +184,23 @@ class ParkingRotationEngine:
                 first_restriction = restrictions[0]
                 restriction_time = first_restriction.get('start_time', '08:00')
 
-                # Parse time and create datetime
+                # Parse time and create timezone-aware datetime
                 try:
                     hour, minute = map(int, restriction_time.split(':'))
-                    move_by = datetime.combine(check_date, dt_time(hour, minute))
+                    naive_dt = datetime.combine(check_date, dt_time(hour, minute))
+                    # Make timezone-aware for America/New_York (handles DST automatically)
+                    move_by = naive_dt.replace(tzinfo=ZoneInfo('America/New_York'))
                     return move_by
                 except:
-                    return datetime.combine(check_date, dt_time(8, 0))
+                    # Fallback to 8 AM Eastern Time
+                    naive_dt = datetime.combine(check_date, dt_time(8, 0))
+                    return naive_dt.replace(tzinfo=ZoneInfo('America/New_York'))
 
             check_date += timedelta(days=1)
 
-        # No restriction found in next 14 days (2 weeks)
-        return check_date
+        # No restriction found in next 14 days (2 weeks) - return 2 weeks out at 8 AM Eastern
+        naive_dt = datetime.combine(check_date, dt_time(8, 0))
+        return naive_dt.replace(tzinfo=ZoneInfo('America/New_York'))
 
     def _generate_instructions(self, from_street, to_street, park_until, reason):
         """Generate clear, actionable instructions for the user"""
